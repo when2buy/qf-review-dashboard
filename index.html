@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QF-Bench PR Review Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117; --card: #1a1d27; --border: #2a2d3a;
+    --text: #e1e4eb; --muted: #8b8fa3; --accent: #6366f1;
+    --green: #22c55e; --red: #ef4444; --yellow: #eab308; --blue: #3b82f6;
+    --purple: #a855f7; --orange: #f97316; --cyan: #06b6d4;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+  h1 { font-size: 28px; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); font-size: 14px; margin-bottom: 24px; }
+  .subtitle a { color: var(--accent); text-decoration: none; }
+
+  /* KPI Cards */
+  .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; text-align: center; }
+  .kpi .value { font-size: 32px; font-weight: 700; }
+  .kpi .label { font-size: 12px; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .kpi.green .value { color: var(--green); }
+  .kpi.red .value { color: var(--red); }
+  .kpi.yellow .value { color: var(--yellow); }
+  .kpi.blue .value { color: var(--blue); }
+  .kpi.purple .value { color: var(--purple); }
+
+  /* Grid layout */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .card h2 .icon { font-size: 18px; }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 8px 10px; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--border); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  tr:hover td { background: rgba(99,102,241,0.05); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .badge-green { background: rgba(34,197,94,0.15); color: var(--green); }
+  .badge-red { background: rgba(239,68,68,0.15); color: var(--red); }
+  .badge-yellow { background: rgba(234,179,8,0.15); color: var(--yellow); }
+  .badge-blue { background: rgba(59,130,246,0.15); color: var(--blue); }
+  .badge-purple { background: rgba(168,85,247,0.15); color: var(--purple); }
+  .badge-gray { background: rgba(139,143,163,0.15); color: var(--muted); }
+
+  /* Progress bar */
+  .progress-bar { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; display: flex; }
+  .progress-bar .seg { height: 100%; transition: width 0.3s; }
+  .seg-green { background: var(--green); }
+  .seg-red { background: var(--red); }
+  .seg-yellow { background: var(--yellow); }
+
+  /* Heatmap */
+  .heatmap { display: grid; gap: 2px; }
+  .heatmap-cell { border-radius: 4px; padding: 4px 6px; font-size: 11px; text-align: center; font-weight: 600; }
+  .hm-pass { background: rgba(34,197,94,0.2); color: var(--green); }
+  .hm-fail { background: rgba(239,68,68,0.2); color: var(--red); }
+  .hm-partial { background: rgba(234,179,8,0.2); color: var(--yellow); }
+  .hm-na { background: rgba(139,143,163,0.1); color: var(--muted); }
+
+  /* Filters */
+  .filters { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .filter-btn { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; font-size: 12px; transition: all 0.2s; }
+  .filter-btn:hover { border-color: var(--accent); }
+  .filter-btn.active { background: var(--accent); border-color: var(--accent); color: white; }
+
+  /* Search */
+  .search-box { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; color: var(--text); font-size: 13px; width: 250px; }
+  .search-box:focus { outline: none; border-color: var(--accent); }
+
+  /* Scroll */
+  .scroll-table { max-height: 500px; overflow-y: auto; }
+  .scroll-table::-webkit-scrollbar { width: 6px; }
+  .scroll-table::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* Star ratings */
+  .stars { color: var(--yellow); font-size: 12px; }
+
+  /* Tooltip */
+  .tip { position: relative; cursor: help; }
+  .tip:hover::after { content: attr(data-tip); position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); background: #2a2d3a; color: var(--text); padding: 4px 8px; border-radius: 4px; font-size: 11px; white-space: nowrap; z-index: 10; }
+
+  .chart-container { position: relative; height: 280px; }
+  .chart-container-lg { position: relative; height: 360px; }
+
+  /* Tabs */
+  .tab-header { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+  .tab-btn { padding: 8px 16px; border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 13px; border-bottom: 2px solid transparent; }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+</style>
+</head>
+<body>
+
+<h1>📊 QF-Bench PR Review Dashboard</h1>
+<div class="subtitle">
+  105 PRs reviewed | 2026-04-23 |
+  <a href="https://github.com/when2buy/reviewer-workspace/blob/review/zhikang-full-review-2026-04-23/reviews/qf-bench-prs/agent-reviews/FINAL-SUMMARY.md" target="_blank">Source: FINAL-SUMMARY.md</a>
+</div>
+
+<!-- KPI Row -->
+<div class="kpi-row">
+  <div class="kpi blue"><div class="value">105</div><div class="label">Total PRs</div></div>
+  <div class="kpi green"><div class="value">51</div><div class="label">✅ Merge (48%)</div></div>
+  <div class="kpi red"><div class="value">37</div><div class="label">❌ Reject (35%)</div></div>
+  <div class="kpi yellow"><div class="value">17</div><div class="label">🟡 Human Review (16%)</div></div>
+  <div class="kpi purple"><div class="value">17</div><div class="label">Contributors</div></div>
+</div>
+
+<!-- Overall Progress -->
+<div class="card">
+  <h2><span class="icon">📈</span> Overall Review Progress</h2>
+  <div class="progress-bar" style="height:24px; border-radius:8px; margin-bottom:8px;">
+    <div class="seg seg-green" style="width:48.6%"></div>
+    <div class="seg seg-yellow" style="width:16.2%"></div>
+    <div class="seg seg-red" style="width:35.2%"></div>
+  </div>
+  <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--muted);">
+    <span>✅ 51 Merge (48.6%)</span>
+    <span>🟡 17 Human Review (16.2%)</span>
+    <span>❌ 37 Reject (35.2%)</span>
+  </div>
+</div>
+
+<!-- Charts Row -->
+<div class="grid-2">
+  <!-- Decision Distribution -->
+  <div class="card">
+    <h2><span class="icon">🎯</span> Decision Distribution</h2>
+    <div class="chart-container"><canvas id="decisionChart"></canvas></div>
+  </div>
+
+  <!-- Blocker Analysis -->
+  <div class="card">
+    <h2><span class="icon">🚧</span> Blocker Pattern Analysis</h2>
+    <div class="chart-container"><canvas id="blockerChart"></canvas></div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <!-- Author Contribution -->
+  <div class="card">
+    <h2><span class="icon">👥</span> Author PR Count</h2>
+    <div class="chart-container-lg"><canvas id="authorChart"></canvas></div>
+  </div>
+
+  <!-- Author Merge Rate -->
+  <div class="card">
+    <h2><span class="icon">🏆</span> Author Merge Rate</h2>
+    <div class="chart-container-lg"><canvas id="mergeRateChart"></canvas></div>
+  </div>
+</div>
+
+<!-- Model Discrimination Heatmap -->
+<div class="card">
+  <h2><span class="icon">🤖</span> Model Discrimination — H:O:S Score Distribution (✅ Merge PRs with scores)</h2>
+  <p style="font-size:12px; color:var(--muted); margin-bottom:12px;">H = Haiku 4.5, O = Opus 4.6, S = Sonnet 4.5. Score = fraction of tests passed (1 = all pass, 0 = fail).</p>
+  <div class="scroll-table">
+    <table id="modelTable">
+      <thead>
+        <tr><th>PR</th><th>Task</th><th>Haiku</th><th>Opus</th><th>Sonnet</th><th>Pattern</th><th>Discrimination</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Difficulty Distribution -->
+<div class="grid-2">
+  <div class="card">
+    <h2><span class="icon">📊</span> Difficulty Tier Distribution</h2>
+    <div class="chart-container"><canvas id="difficultyChart"></canvas></div>
+  </div>
+  <div class="card">
+    <h2><span class="icon">⭐</span> Highlighted Tasks (⭐ in review)</h2>
+    <div class="scroll-table">
+      <table>
+        <thead><tr><th>PR</th><th>Task</th><th>Why Highlighted</th></tr></thead>
+        <tbody>
+          <tr><td>#41</td><td>interest-rate-cap-floor</td><td>fixing-time convention 真正quant难度</td></tr>
+          <tr><td>#63</td><td>markowitz-efficient-frontier</td><td>ERC portfolio 区分度好</td></tr>
+          <tr><td>#101</td><td>sec-8k-event-alpha</td><td>优秀区分度，partial credit (0.96:1:0.54)</td></tr>
+          <tr><td>#110</td><td>evt-pot-var</td><td>全面尾部风险，partial credit (0.71:1:0.92)</td></tr>
+          <tr><td>#112</td><td>ewma-portfolio-risk-decomposition</td><td>优秀 debug task，verifier 重算</td></tr>
+          <tr><td>#151</td><td>fomc-tone-event-study</td><td>NLP+固收，Opus-only (0:1:0)</td></tr>
+          <tr><td>#177</td><td>spread-option-kirk-margrabe</td><td>设计优秀</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Author Detail Table -->
+<div class="card">
+  <h2><span class="icon">👤</span> Per-Author Breakdown</h2>
+  <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
+    <input class="search-box" type="text" id="authorSearch" placeholder="Search author...">
+    <div class="filters" id="authorFilters">
+      <button class="filter-btn active" data-filter="all">All</button>
+      <button class="filter-btn" data-filter="high">Merge ≥60%</button>
+      <button class="filter-btn" data-filter="low">Merge <40%</button>
+    </div>
+  </div>
+  <div class="scroll-table">
+    <table id="authorTable">
+      <thead>
+        <tr><th>Author</th><th>Total</th><th>✅ Merge</th><th>❌ Reject</th><th>🟡 Review</th><th>Merge Rate</th><th>Progress</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Full PR List -->
+<div class="card">
+  <h2><span class="icon">📋</span> Full PR List</h2>
+  <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
+    <input class="search-box" type="text" id="prSearch" placeholder="Search PR # or task name...">
+    <div class="filters" id="prFilters">
+      <button class="filter-btn active" data-filter="all">All (105)</button>
+      <button class="filter-btn" data-filter="merge">✅ Merge (51)</button>
+      <button class="filter-btn" data-filter="reject">❌ Reject (37)</button>
+      <button class="filter-btn" data-filter="review">🟡 Review (17)</button>
+    </div>
+  </div>
+  <div class="scroll-table" style="max-height:600px;">
+    <table id="prTable">
+      <thead>
+        <tr><th>PR</th><th>Task</th><th>Author</th><th>Decision</th><th>H:O:S</th><th>Notes</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Blocker Detail -->
+<div class="card">
+  <h2><span class="icon">🔍</span> Blocker Breakdown — ❌ Rejected PRs</h2>
+  <div class="scroll-table">
+    <table>
+      <thead><tr><th>PR</th><th>Task</th><th>Author</th><th>Blocker Type</th></tr></thead>
+      <tbody id="blockerTable"></tbody>
+    </table>
+  </div>
+</div>
+
+<div style="text-align:center; color:var(--muted); font-size:11px; margin-top:32px; padding-bottom:16px;">
+  Generated by Claude Code · Data from QF-Bench Review 2026-04-23
+</div>
+
+<script>
+// ===== DATA =====
+const authors = [
+  {name:"Dongzhikang", total:45, merge:21, reject:16, review:8, rate:47},
+  {name:"GinkgoGao", total:6, merge:2, reject:2, review:2, rate:33},
+  {name:"oyzh888", total:5, merge:0, reject:4, review:1, rate:0},
+  {name:"wshi83", total:5, merge:2, reject:2, review:1, rate:40},
+  {name:"Runder-sun", total:5, merge:1, reject:1, review:3, rate:20},
+  {name:"YoutingWang", total:4, merge:3, reject:0, review:1, rate:75},
+  {name:"boqiny", total:3, merge:2, reject:0, review:1, rate:67},
+  {name:"yyu56253", total:3, merge:2, reject:1, review:0, rate:67},
+  {name:"Minxuan-Hu", total:3, merge:0, reject:3, review:0, rate:0},
+  {name:"owen8877", total:3, merge:0, reject:3, review:0, rate:0},
+  {name:"Jingyi-Jia", total:3, merge:0, reject:2, review:1, rate:0},
+  {name:"xinlan-technology", total:3, merge:1, reject:1, review:1, rate:33},
+  {name:"bochencs", total:2, merge:1, reject:0, review:1, rate:50},
+  {name:"liup3424", total:2, merge:1, reject:0, review:1, rate:50},
+  {name:"gem-mint", total:3, merge:1, reject:1, review:1, rate:33},
+  {name:"pangjacque", total:2, merge:2, reject:0, review:0, rate:100},
+  {name:"Others", total:4, merge:2, reject:1, review:1, rate:50},
+];
+
+const blockers = [
+  {pattern:"Docker/基础设施问题", count:13, prs:"#45,46,47,48,49,89,91,92,99,104,106,136,148"},
+  {pattern:"Oracle/Verifier bug", count:10, prs:"#61,64,88,97,98,103,105,155,157,170"},
+  {pattern:"Instruction under-specification", count:8, prs:"#53,66,72,75,77,107,169,174"},
+  {pattern:"答案泄露/硬编码", count:4, prs:"#127,137,169"},
+  {pattern:"设计问题", count:5, prs:"#81,124,125,176"},
+  {pattern:"零区分度", count:2, prs:"#91,149"},
+];
+
+const allPRs = [
+  // ✅ Merge
+  {pr:38,task:"zero-coupon-bootstrapping",author:"Dongzhikang",decision:"merge",hos:"1:1:1",notes:"正确，无区分度"},
+  {pr:39,task:"corporate-action-adjustment",author:"Dongzhikang",decision:"merge",hos:"1:1:1",notes:"正确，无区分度"},
+  {pr:40,task:"earnings-surprise-calculator",author:"Dongzhikang",decision:"merge",hos:"1:1:1",notes:"过于简单"},
+  {pr:41,task:"interest-rate-cap-floor",author:"Dongzhikang",decision:"merge",hos:"0:1:1",notes:"⭐ fixing-time convention"},
+  {pr:42,task:"pca-factor-portfolio",author:"Dongzhikang",decision:"merge",hos:"1:1:1",notes:"建议改 hard→medium"},
+  {pr:51,task:"binance-btc-participation-tca",author:"Runder-sun",decision:"merge",hos:"N/A",notes:"设计优秀"},
+  {pr:52,task:"ust-carry-roll-down-attribution",author:"Runder-sun",decision:"merge",hos:"0:1:1",notes:"好区分度"},
+  {pr:62,task:"cross-sectional-momentum",author:"Dongzhikang",decision:"merge",hos:"1:1:1",notes:"建议改 hard→medium"},
+  {pr:63,task:"markowitz-efficient-frontier",author:"Dongzhikang",decision:"merge",hos:"0:1:0",notes:"⭐ ERC portfolio"},
+  {pr:80,task:"credit-migration-matrix",author:"pangjacque",decision:"merge",hos:"1:1:1",notes:"Updated per reviewer feedback"},
+  {pr:84,task:"cme-hdd-option-pricing",author:"xinlan-technology",decision:"merge",hos:"0:1:1",notes:"好设计"},
+  {pr:87,task:"yield-curve-bootstrap-immunization",author:"harvenstar",decision:"merge",hos:"0:1:1",notes:"优秀多步固收"},
+  {pr:93,task:"yield-curve-pca-dynamics",author:"wshi83",decision:"merge",hos:"1:1:0",notes:"好 PCA task"},
+  {pr:96,task:"credit-spread-decomposition",author:"wshi83",decision:"merge",hos:"0:1:1",notes:"优秀信用分析"},
+  {pr:98,task:"nelson-siegel-yield-curve-fit",author:"wshi83",decision:"merge",hos:"",notes:"应该是easy"},
+  {pr:101,task:"sec-8k-event-alpha",author:"boqiny",decision:"merge",hos:"0.96:1:0.54",notes:"⭐ 优秀区分度 partial credit"},
+  {pr:102,task:"intraday-volume-fitting",author:"liup3424",decision:"merge",hos:"0:1:1",notes:"好校准"},
+  {pr:107,task:"realized-vol-estimators",author:"yyu56253",decision:"merge",hos:"",notes:"需要改instruction 应该是easy"},
+  {pr:108,task:"delta-hedging-pnl-simulation",author:"yyu56253",decision:"merge",hos:"0:1:1",notes:"干净衍生品 task"},
+  {pr:109,task:"variance-swap-replication",author:"yyu56253",decision:"merge",hos:"1:1:1",notes:"Carr-Madan 正确"},
+  {pr:110,task:"evt-pot-var",author:"boqiny",decision:"merge",hos:"0.71:1:0.92",notes:"⭐ 全面尾部风险 partial credit"},
+  {pr:111,task:"historical-var-data-prep",author:"YoutingWang",decision:"merge",hos:"1:1:1",notes:"标 easy 诚实"},
+  {pr:112,task:"ewma-portfolio-risk-decomposition",author:"YoutingWang",decision:"merge",hos:"0:1:1",notes:"⭐ 优秀 debug task"},
+  {pr:114,task:"brinson-sector-attribution",author:"boqiny",decision:"merge",hos:"0:1:0",notes:"3-tier discrimination"},
+  {pr:117,task:"credit-portfolio-var-cvar",author:"pangjacque",decision:"merge",hos:"0:1:0",notes:"Good 3-tier discrimination"},
+  {pr:"120b",task:"ipca-latent-factors",author:"GinkgoGao",decision:"merge",hos:"0.33:0.69:0.29",notes:"好区分度 partial credit"},
+  {pr:121,task:"alpha-hedge-strategy",author:"GinkgoGao",decision:"merge",hos:"0.64:1:1",notes:"O+S 过 H 挂"},
+  {pr:129,task:"fx-forward-cross-rate",author:"bochencs",decision:"merge",hos:"0:0:1",notes:"S45 满分"},
+  {pr:132,task:"dirty-gap-momentum-aapl",author:"Jiahao-Xie-86",decision:"merge",hos:"1:1:1",notes:"干净无区分度"},
+  {pr:139,task:"mtm-xccy-basis-desk",author:"Jingyi-Jia",decision:"merge",hos:"0:0:0",notes:"Hard task 全挂"},
+  {pr:140,task:"localvol-barrier",author:"Jingyi-Jia",decision:"merge",hos:"0:0:0",notes:"Hard task local vol off"},
+  {pr:141,task:"swap-curve-bootstrap-ois",author:"YoutingWang",decision:"merge",hos:"0:1:1",notes:"好 debug 格式"},
+  {pr:151,task:"fomc-tone-event-study",author:"gem-mint",decision:"merge",hos:"0:1:0",notes:"⭐ NLP+固收 Opus-only"},
+  {pr:152,task:"american-binomial-tree",author:"Dongzhikang",decision:"merge",hos:"1:1:1",notes:"干净无区分度"},
+  {pr:153,task:"asian-option-levy-curran",author:"Dongzhikang",decision:"merge",hos:"0:1:0",notes:"好区分度"},
+  {pr:154,task:"barone-adesi-whaley",author:"Dongzhikang",decision:"merge",hos:"0:1:1",notes:"BAW 正确"},
+  {pr:156,task:"bs-greeks-pde",author:"Dongzhikang",decision:"merge",hos:"0:1:1",notes:"PDE 残差优秀"},
+  {pr:159,task:"cir-bond-pricing",author:"Dongzhikang",decision:"merge",hos:"1:1:1",notes:"建议改 hard→medium"},
+  {pr:160,task:"cliquet-ratchet-pricing",author:"Dongzhikang",decision:"merge",hos:"0:1:0",notes:"Good discrimination"},
+  {pr:161,task:"compound-option-geske",author:"Dongzhikang",decision:"merge",hos:"0:1:0",notes:"Needs re-run"},
+  {pr:162,task:"digital-barrier-options",author:"Dongzhikang",decision:"merge",hos:"0:1:1",notes:"干净"},
+  {pr:163,task:"double-barrier-options",author:"Dongzhikang",decision:"merge",hos:"0:1:0",notes:"Kunitomo-Ikeda 正确"},
+  {pr:165,task:"first-passage-time",author:"Dongzhikang",decision:"merge",hos:"0:1:1",notes:"反射原理正确"},
+  {pr:167,task:"geometric-mean-reverting-jd",author:"Dongzhikang",decision:"merge",hos:"0:1:0",notes:"OU+jump 正确"},
+  {pr:168,task:"heston-cf-pricing",author:"Dongzhikang",decision:"merge",hos:"0:1:0",notes:"74 tests Opus 73/74"},
+  {pr:169,task:"implied-vol-approximations",author:"Dongzhikang",decision:"merge",hos:"0:1:0",notes:"Fixed rtol awaiting re-trial"},
+  {pr:170,task:"kou-double-exponential",author:"Dongzhikang",decision:"merge",hos:"0:1:0",notes:"Fixed boundary awaiting re-trial"},
+  {pr:171,task:"lookback-options",author:"Dongzhikang",decision:"merge",hos:"0:1:1",notes:"区分度好"},
+  {pr:173,task:"ou-jump-commodity",author:"Dongzhikang",decision:"merge",hos:"1:1:0",notes:"合理"},
+  {pr:175,task:"rainbow-option-pricing",author:"Dongzhikang",decision:"merge",hos:"0:0:0",notes:"全挂反映真正难度"},
+  {pr:177,task:"spread-option-kirk-margrabe",author:"Dongzhikang",decision:"merge",hos:"0:1:1",notes:"⭐ 设计优秀"},
+  {pr:178,task:"variance-swap-pricing",author:"Dongzhikang",decision:"merge",hos:"1:0:1",notes:"Opus 失败合理"},
+  {pr:179,task:"sma-crossover-spy",author:"PQCat",decision:"merge",hos:"1:1:1",notes:"Fix PR 干净"},
+  // ❌ Reject
+  {pr:45,task:"heston-mc-pricing",author:"oyzh888",decision:"reject",hos:"",notes:"缺 Dockerfile"},
+  {pr:46,task:"ou-pairs-trading",author:"oyzh888",decision:"reject",hos:"",notes:"缺 Dockerfile + 无 oracle"},
+  {pr:47,task:"merton-jump-diffusion",author:"oyzh888",decision:"reject",hos:"",notes:"缺 Dockerfile"},
+  {pr:48,task:"cir-calibration",author:"Dongzhikang",decision:"reject",hos:"",notes:"缺 Dockerfile"},
+  {pr:49,task:"rough-vol-rbgergomi",author:"oyzh888",decision:"reject",hos:"",notes:"缺 Dockerfile + instruction 含糊"},
+  {pr:53,task:"equity-vendor-restatement-break-audit",author:"Runder-sun",decision:"reject",hos:"",notes:"Spec 歧义"},
+  {pr:61,task:"pairs-trading-cointegration",author:"Dongzhikang",decision:"reject",hos:"",notes:"2 个 verifier bug"},
+  {pr:64,task:"cta-ewma-cvar",author:"Dongzhikang",decision:"reject",hos:"",notes:"Oracle bug (num_valid_obs)"},
+  {pr:66,task:"portfolio-risk-attribution",author:"Dongzhikang",decision:"reject",hos:"",notes:"Sharpe 未说明 excess vs raw"},
+  {pr:72,task:"treasury-curve-pca-butterfly",author:"Dongzhikang",decision:"reject",hos:"",notes:"PCA 符号 + P&L 有误"},
+  {pr:75,task:"var-ebacktest-coverage",author:"Dongzhikang",decision:"reject",hos:"",notes:"e-backtest 公式缺失"},
+  {pr:77,task:"cds-curve-stripping",author:"Dongzhikang",decision:"reject",hos:"",notes:"全模型同样失败 → spec 问题"},
+  {pr:81,task:"lmm-markov-representation",author:"PQCat",decision:"reject",hos:"",notes:"关键词匹配 verifier 太脆弱"},
+  {pr:88,task:"event-study-earnings",author:"harvenstar",decision:"reject",hos:"",notes:"Oracle bug (KP t-stat)"},
+  {pr:89,task:"lob-pc-signal",author:"owen8877",decision:"reject",hos:"",notes:"Docker base image 错误"},
+  {pr:91,task:"polars-api-migration",author:"owen8877",decision:"reject",hos:"",notes:"Docker 错误 + 非 QF task"},
+  {pr:92,task:"sec-10k-report-long",author:"owen8877",decision:"reject",hos:"",notes:"Docker base image 错误"},
+  {pr:97,task:"factor-momentum-spanning",author:"wshi83",decision:"reject",hos:"",notes:"全挂 oracle 校准问题"},
+  {pr:99,task:"13f-amendment-aware-crowding",author:"Minxuan-Hu",decision:"reject",hos:"",notes:"Docker base image 错误"},
+  {pr:103,task:"fx-carry-forward-hedge",author:"Jingyi-Jia",decision:"reject",hos:"",notes:"Verifier 脆弱 NaN + off-by-one"},
+  {pr:104,task:"form4-cross-sectional-sale-pressure",author:"Minxuan-Hu",decision:"reject",hos:"",notes:"Docker base image 错误"},
+  {pr:105,task:"yield-curve-bond-immunization",author:"Jingyi-Jia",decision:"reject",hos:"",notes:"KRD key format bug"},
+  {pr:106,task:"etf-overlap-redemption-pressure",author:"Minxuan-Hu",decision:"reject",hos:"",notes:"Docker base image 错误"},
+  {pr:124,task:"pairs-cointegration-kalman",author:"GinkgoGao",decision:"reject",hos:"",notes:"非标准 ADF + 不合理经济学"},
+  {pr:127,task:"crypto-funding-rate-basis-carry",author:"xinlan-technology",decision:"reject",hos:"",notes:"16-32 test 失败 值硬编码"},
+  {pr:136,task:"quantamental-earnings-jumpfilter",author:"xushenbo",decision:"reject",hos:"",notes:"Docker build 失败"},
+  {pr:137,task:"multimodal-alpha-fusion",author:"xushenbo",decision:"reject",hos:"",notes:"0/0/0 零区分度"},
+  {pr:144,task:"double-sort/residual-momentum/stable-residual",author:"mingjun-sun",decision:"reject",hos:"",notes:"Verifier broken"},
+  {pr:148,task:"futures-carry/insider-buy/post-earnings",author:"judy12345",decision:"reject",hos:"",notes:"Docker image broken"},
+  {pr:149,task:"liquidity-var-backtest",author:"gem-mint",decision:"reject",hos:"",notes:"Verifier broken"},
+  {pr:155,task:"barrier-gbm-analytics",author:"Dongzhikang",decision:"reject",hos:"",notes:"test_mean_fpt_down crash"},
+  {pr:157,task:"cev-option-pricing",author:"Dongzhikang",decision:"reject",hos:"",notes:"Oracle 值有误 (β=0.9)"},
+  {pr:158,task:"chooser-option-pricing",author:"Dongzhikang",decision:"reject",hos:"",notes:"Oracle discount factor bug"},
+  {pr:174,task:"power-options",author:"Dongzhikang",decision:"reject",hos:"",notes:"Output path spec bug"},
+  {pr:176,task:"realized-vol-estimators",author:"Dongzhikang",decision:"reject",hos:"",notes:"Trial ran wrong task version"},
+  // 🟡 Human Review
+  {pr:28,task:"data-cleaning",author:"oyzh888",decision:"review",hos:"",notes:"太简单 test 自引用"},
+  {pr:65,task:"bond-portfolio-analytics",author:"Dongzhikang",decision:"review",hos:"",notes:"Trial 旧版需重跑"},
+  {pr:76,task:"fama-macbeth-risk-premia",author:"Dongzhikang",decision:"review",hos:"",notes:"Opus 59/60 GRS 容差"},
+  {pr:78,task:"fx-carry-trade-backtest",author:"Dongzhikang",decision:"review",hos:"",notes:"Opus 差 1 test"},
+  {pr:79,task:"execution-is-vwap",author:"Dongzhikang",decision:"review",hos:"",notes:"Sonnet 差 1 test"},
+  {pr:95,task:"fixed-income-market-stress",author:"wshi83",decision:"review",hos:"",notes:"区分度反转"},
+  {pr:100,task:"minimum-cost-equity-etf-hedger",author:"liup3424",decision:"review",hos:"",notes:"全过零区分度"},
+  {pr:164,task:"dupire-local-vol",author:"Dongzhikang",decision:"review",hos:"",notes:"Pushed fix needs re-trial"},
+  {pr:118,task:"perpetual-funding-ledger-reconciliation",author:"Runder-sun",decision:"review",hos:"",notes:"硬编码风险 无 trial"},
+  {pr:119,task:"option-put-call-parity-forward-audit",author:"Runder-sun",decision:"review",hos:"",notes:"同 #118 无 trial"},
+  {pr:"120a",task:"barra-cne6-risk",author:"GinkgoGao",decision:"review",hos:"",notes:"所有模型 ≤0.31"},
+  {pr:126,task:"merton-cds-copula",author:"GinkgoGao",decision:"review",hos:"",notes:"全部 0.9 差 1 checkpoint"},
+  {pr:128,task:"etf-cross-asset-lead-lag",author:"xinlan-technology",decision:"review",hos:"",notes:"全有全无计分浪费区分度"},
+  {pr:131,task:"garch-vecm-cointegration",author:"bochencs",decision:"review",hos:"",notes:"区分度反转"},
+  {pr:150,task:"earnings-news-event-alpha",author:"gem-mint",decision:"review",hos:"",notes:"0/0/0 零区分度"},
+  {pr:172,task:"merton-jump-diffusion",author:"Dongzhikang",decision:"review",hos:"",notes:"零 trial 数据"},
+  {pr:125,task:"bl-regime-hmm",author:"GinkgoGao",decision:"review",hos:"",notes:"Opus 0.92 放宽 HMM tolerance 即可"},
+];
+
+// ===== CHARTS =====
+const chartDefaults = {
+  plugins: { legend: { labels: { color: '#8b8fa3', font: {size:11} } } },
+  responsive: true, maintainAspectRatio: false,
+};
+
+// Decision Doughnut
+new Chart(document.getElementById('decisionChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['✅ Merge (51)', '❌ Reject (37)', '🟡 Human Review (17)'],
+    datasets: [{
+      data: [51, 37, 17],
+      backgroundColor: ['#22c55e', '#ef4444', '#eab308'],
+      borderColor: '#1a1d27', borderWidth: 3,
+    }]
+  },
+  options: { ...chartDefaults, cutout: '55%',
+    plugins: { ...chartDefaults.plugins,
+      tooltip: { callbacks: { label: ctx => `${ctx.label}: ${ctx.raw} (${(ctx.raw/105*100).toFixed(1)}%)` } }
+    }
+  }
+});
+
+// Blocker Bar
+new Chart(document.getElementById('blockerChart'), {
+  type: 'bar',
+  data: {
+    labels: blockers.map(b => b.pattern),
+    datasets: [{
+      data: blockers.map(b => b.count),
+      backgroundColor: ['#ef4444','#f97316','#eab308','#a855f7','#3b82f6','#6b7280'],
+      borderRadius: 6,
+    }]
+  },
+  options: { ...chartDefaults, indexAxis: 'y',
+    plugins: { legend: {display:false} },
+    scales: {
+      x: { grid: {color:'#2a2d3a'}, ticks: {color:'#8b8fa3'} },
+      y: { grid: {display:false}, ticks: {color:'#e1e4eb', font:{size:11}} },
+    }
+  }
+});
+
+// Author PR Count
+const sortedAuthors = [...authors].sort((a,b) => b.total - a.total);
+new Chart(document.getElementById('authorChart'), {
+  type: 'bar',
+  data: {
+    labels: sortedAuthors.map(a => a.name),
+    datasets: [
+      {label:'✅ Merge', data:sortedAuthors.map(a=>a.merge), backgroundColor:'#22c55e', borderRadius:4},
+      {label:'❌ Reject', data:sortedAuthors.map(a=>a.reject), backgroundColor:'#ef4444', borderRadius:4},
+      {label:'🟡 Review', data:sortedAuthors.map(a=>a.review), backgroundColor:'#eab308', borderRadius:4},
+    ]
+  },
+  options: { ...chartDefaults,
+    scales: {
+      x: { stacked:true, grid:{display:false}, ticks:{color:'#8b8fa3', font:{size:10}, maxRotation:45} },
+      y: { stacked:true, grid:{color:'#2a2d3a'}, ticks:{color:'#8b8fa3'} },
+    }
+  }
+});
+
+// Merge Rate
+const rateAuthors = [...authors].filter(a=>a.name!=='Others').sort((a,b) => b.rate - a.rate);
+new Chart(document.getElementById('mergeRateChart'), {
+  type: 'bar',
+  data: {
+    labels: rateAuthors.map(a => `${a.name} (${a.total})`),
+    datasets: [{
+      data: rateAuthors.map(a => a.rate),
+      backgroundColor: rateAuthors.map(a => a.rate >= 60 ? '#22c55e' : a.rate >= 30 ? '#eab308' : '#ef4444'),
+      borderRadius: 6,
+    }]
+  },
+  options: { ...chartDefaults, indexAxis:'y',
+    plugins: { legend:{display:false} },
+    scales: {
+      x: { max:100, grid:{color:'#2a2d3a'}, ticks:{color:'#8b8fa3', callback:v=>v+'%'} },
+      y: { grid:{display:false}, ticks:{color:'#e1e4eb', font:{size:10}} },
+    }
+  }
+});
+
+// Difficulty Tier
+// Classify from H:O:S scores
+function classifyDifficulty(hos) {
+  if (!hos || hos === 'N/A') return 'unknown';
+  const parts = hos.split(':').map(Number);
+  if (parts.some(isNaN)) return 'unknown';
+  const [h,o,s] = parts;
+  const sum = h+o+s;
+  if (sum >= 2.5) return 'easy';      // all pass
+  if (o >= 0.8 && (h < 0.5 || s < 0.5)) return 'medium'; // opus passes, others mixed
+  if (sum <= 0.3) return 'all-fail';   // all fail
+  if (o >= 0.8 && h < 0.5 && s < 0.5) return 'hard'; // only opus
+  return 'medium';
+}
+
+const mergePRs = allPRs.filter(p => p.decision === 'merge' && p.hos && p.hos !== 'N/A' && p.hos !== '');
+const diffCounts = {easy:0, medium:0, hard:0, 'all-fail':0, unknown:0};
+mergePRs.forEach(p => { diffCounts[classifyDifficulty(p.hos)]++; });
+
+new Chart(document.getElementById('difficultyChart'), {
+  type: 'doughnut',
+  data: {
+    labels: [`Easy (all pass): ${diffCounts.easy}`, `Medium (mixed): ${diffCounts.medium}`, `Hard (Opus-only): ${diffCounts.hard}`, `All-Fail: ${diffCounts['all-fail']}`],
+    datasets: [{
+      data: [diffCounts.easy, diffCounts.medium, diffCounts.hard, diffCounts['all-fail']],
+      backgroundColor: ['#22c55e','#eab308','#f97316','#ef4444'],
+      borderColor: '#1a1d27', borderWidth: 3,
+    }]
+  },
+  options: { ...chartDefaults, cutout:'50%' }
+});
+
+// ===== MODEL HEATMAP TABLE =====
+const modelTbody = document.querySelector('#modelTable tbody');
+const scoredPRs = allPRs.filter(p => p.decision === 'merge' && p.hos && p.hos !== '' && p.hos !== 'N/A');
+scoredPRs.sort((a,b) => {
+  const pa = a.hos.split(':').map(Number);
+  const pb = b.hos.split(':').map(Number);
+  return (pa[1]||0) - (pb[1]||0) || (pa[0]||0) - (pb[0]||0);
+});
+
+function scoreCell(val) {
+  const n = parseFloat(val);
+  if (isNaN(n)) return `<td><span class="badge badge-gray">N/A</span></td>`;
+  if (n >= 0.95) return `<td><span class="badge badge-green">${val}</span></td>`;
+  if (n > 0.3) return `<td><span class="badge badge-yellow">${val}</span></td>`;
+  return `<td><span class="badge badge-red">${val}</span></td>`;
+}
+
+function patternLabel(hos) {
+  const [h,o,s] = hos.split(':').map(Number);
+  if (h>=0.95 && o>=0.95 && s>=0.95) return '<span class="badge badge-gray">All Pass</span>';
+  if (h<0.5 && o<0.5 && s<0.5) return '<span class="badge badge-red">All Fail</span>';
+  if (o>=0.95 && h<0.5 && s<0.5) return '<span class="badge badge-purple">Opus Only</span>';
+  if (o>=0.95 && s>=0.95 && h<0.5) return '<span class="badge badge-blue">O+S Pass</span>';
+  if (o>=0.95 && h<0.5) return '<span class="badge badge-blue">O+S Mixed</span>';
+  return '<span class="badge badge-yellow">Mixed</span>';
+}
+
+function discrimScore(hos) {
+  const vals = hos.split(':').map(Number);
+  if (vals.some(isNaN)) return 0;
+  const range = Math.max(...vals) - Math.min(...vals);
+  return range;
+}
+
+scoredPRs.sort((a,b) => discrimScore(b.hos) - discrimScore(a.hos));
+
+scoredPRs.forEach(p => {
+  const [h,o,s] = p.hos.split(':');
+  const disc = discrimScore(p.hos);
+  const stars = disc >= 0.8 ? '⭐⭐⭐' : disc >= 0.5 ? '⭐⭐' : disc > 0 ? '⭐' : '—';
+  modelTbody.innerHTML += `<tr>
+    <td><a href="https://github.com/QF-Bench/QuantitativeFinance-Bench/pull/${p.pr}" target="_blank" style="color:var(--accent)">#${p.pr}</a></td>
+    <td>${p.task}</td>
+    ${scoreCell(h)}${scoreCell(o)}${scoreCell(s)}
+    <td>${patternLabel(p.hos)}</td>
+    <td>${stars}</td>
+  </tr>`;
+});
+
+// ===== AUTHOR TABLE =====
+const authorTbody = document.querySelector('#authorTable tbody');
+function renderAuthors(list) {
+  authorTbody.innerHTML = '';
+  list.forEach(a => {
+    const g = a.merge/a.total*100, y = a.review/a.total*100, r = a.reject/a.total*100;
+    authorTbody.innerHTML += `<tr>
+      <td><strong>${a.name}</strong></td>
+      <td>${a.total}</td>
+      <td><span class="badge badge-green">${a.merge}</span></td>
+      <td><span class="badge badge-red">${a.reject}</span></td>
+      <td><span class="badge badge-yellow">${a.review}</span></td>
+      <td><strong style="color:${a.rate>=60?'var(--green)':a.rate>=30?'var(--yellow)':'var(--red)'}">${a.rate}%</strong></td>
+      <td><div class="progress-bar"><div class="seg seg-green" style="width:${g}%"></div><div class="seg seg-yellow" style="width:${y}%"></div><div class="seg seg-red" style="width:${r}%"></div></div></td>
+    </tr>`;
+  });
+}
+renderAuthors(authors);
+
+// Author filter & search
+document.querySelectorAll('#authorFilters .filter-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#authorFilters .filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const f = btn.dataset.filter;
+    const filtered = f === 'all' ? authors : f === 'high' ? authors.filter(a=>a.rate>=60) : authors.filter(a=>a.rate<40);
+    renderAuthors(filtered);
+  };
+});
+document.getElementById('authorSearch').oninput = e => {
+  const q = e.target.value.toLowerCase();
+  renderAuthors(authors.filter(a => a.name.toLowerCase().includes(q)));
+};
+
+// ===== PR TABLE =====
+const prTbody = document.querySelector('#prTable tbody');
+function decisionBadge(d) {
+  if (d==='merge') return '<span class="badge badge-green">✅ Merge</span>';
+  if (d==='reject') return '<span class="badge badge-red">❌ Reject</span>';
+  return '<span class="badge badge-yellow">🟡 Review</span>';
+}
+function renderPRs(list) {
+  prTbody.innerHTML = '';
+  list.forEach(p => {
+    prTbody.innerHTML += `<tr data-decision="${p.decision}">
+      <td><a href="https://github.com/QF-Bench/QuantitativeFinance-Bench/pull/${p.pr}" target="_blank" style="color:var(--accent)">#${p.pr}</a></td>
+      <td>${p.task}</td>
+      <td>${p.author}</td>
+      <td>${decisionBadge(p.decision)}</td>
+      <td style="font-family:monospace;font-size:12px">${p.hos||'—'}</td>
+      <td style="font-size:12px;color:var(--muted)">${p.notes}</td>
+    </tr>`;
+  });
+}
+renderPRs(allPRs);
+
+document.querySelectorAll('#prFilters .filter-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#prFilters .filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const f = btn.dataset.filter;
+    renderPRs(f === 'all' ? allPRs : allPRs.filter(p => p.decision === f));
+  };
+});
+document.getElementById('prSearch').oninput = e => {
+  const q = e.target.value.toLowerCase();
+  renderPRs(allPRs.filter(p => String(p.pr).includes(q) || p.task.toLowerCase().includes(q) || p.author.toLowerCase().includes(q)));
+};
+
+// ===== BLOCKER TABLE =====
+const blockerTbody = document.getElementById('blockerTable');
+const rejectPRs = allPRs.filter(p => p.decision === 'reject');
+rejectPRs.forEach(p => {
+  // Determine blocker type
+  let btype = 'Other';
+  const n = p.notes.toLowerCase();
+  if (n.includes('docker') || n.includes('dockerfile')) btype = 'Docker/Infra';
+  else if (n.includes('oracle') || n.includes('verifier') || n.includes('bug') || n.includes('crash')) btype = 'Oracle/Verifier Bug';
+  else if (n.includes('spec') || n.includes('instruction') || n.includes('说明') || n.includes('缺失') || n.includes('path')) btype = 'Instruction Issue';
+  else if (n.includes('硬编码') || n.includes('hardcoded') || n.includes('泄露')) btype = 'Hardcoded/Leak';
+  else if (n.includes('设计') || n.includes('非标准') || n.includes('不合理') || n.includes('关键词') || n.includes('wrong')) btype = 'Design Issue';
+  else if (n.includes('零区分度') || n.includes('0/0/0')) btype = 'Zero Discrimination';
+
+  const badgeMap = {
+    'Docker/Infra':'badge-red','Oracle/Verifier Bug':'badge-orange badge-yellow',
+    'Instruction Issue':'badge-purple','Hardcoded/Leak':'badge-red',
+    'Design Issue':'badge-blue','Zero Discrimination':'badge-gray','Other':'badge-gray'
+  };
+
+  blockerTbody.innerHTML += `<tr>
+    <td><a href="https://github.com/QF-Bench/QuantitativeFinance-Bench/pull/${p.pr}" target="_blank" style="color:var(--accent)">#${p.pr}</a></td>
+    <td>${p.task}</td>
+    <td>${p.author}</td>
+    <td><span class="badge ${badgeMap[btype]||'badge-gray'}">${btype}</span> <span style="font-size:11px;color:var(--muted)">${p.notes}</span></td>
+  </tr>`;
+});
+</script>
+</body>
+</html>
